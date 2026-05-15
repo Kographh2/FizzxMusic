@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import LoadingScreen from '@/components/LoadingScreen';
+import PushPrompt from '@/components/PushPrompt';
 import LyricsPanel from '@/components/LyricsPanel';
 import Player from '@/components/Player';
 import TrackCard from '@/components/TrackCard';
@@ -123,6 +124,18 @@ export default function Home() {
     }, session);
   }, [session, refreshUserData]);
 
+
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const unread = broadcasts.find(item => !item.read);
+    if (!unread) return;
+    const key = 'komusic.broadcast.notified.v2';
+    if (localStorage.getItem(key) === unread.id) return;
+    localStorage.setItem(key, unread.id);
+    window.KOMUSIC_PUSH?.local?.(unread.title || 'KOMUSIC', unread.message || 'Ada kabar baru.', '/');
+  }, [broadcasts]);
+
   useEffect(() => {
     const timer = setTimeout(async () => {
       if (!query.trim()) {
@@ -177,7 +190,6 @@ export default function Home() {
         setQueue(nextQueue.some(item => item.videoId === track.videoId) ? nextQueue : [track, ...nextQueue]);
         setCurrentTrack(adTrack);
         if (adTrack.videoId) window.KOMUSIC_DIRECT_PLAY?.(adTrack.videoId);
-        showToast(`Sponsored break ${ad.duration_seconds || 15}s: ${ad.sponsor}`);
         return;
       }
     }
@@ -273,7 +285,7 @@ export default function Home() {
         <div>
           <span className="sticker">BRUTAL BLUE</span>
           <h1>Putar. Simpan. Nikmati tanpa drama.</h1>
-          <p>Jangan mau di ganggu iklan yang tiba-tiba muncul.</p>
+          <p>Koleksi musik pribadi yang rapi, playlist hidup realtime, lirik bergerak presisi, dan tampilan yang berani tanpa perlu berisik.</p>
           <div className="hero-actions">
             <button className="neo-button primary" onClick={() => heroTrack && playTrack(heroTrack, feed?.recent)}>▶ Putar cepat</button>
             <button className="neo-button" onClick={() => setAuthOpen(true)}>{session ? 'Akun siap' : 'Login / Register'}</button>
@@ -285,13 +297,7 @@ export default function Home() {
         </button>
       </section>
 
-      {broadcasts.some(item => !item.read) && (
-        <section className="broadcast-strip">
-          <strong>{broadcasts.find(item => !item.read)?.title}</strong>
-          <p>{broadcasts.find(item => !item.read)?.message}</p>
-          <button onClick={async () => setBroadcasts(await Store.markBroadcastRead(broadcasts.find(item => !item.read)?.id || ''))}>OK</button>
-        </section>
-      )}
+      <PushPrompt />
 
       <nav className="tab-switcher" aria-label="Main menu">
         {(['home', 'search', 'library', 'profile', 'settings'] as View[]).map(item => (
@@ -378,7 +384,8 @@ export default function Home() {
           <div className="settings-grid">
             <SettingCard title="Realtime Library" value={Store.isSupabaseReady ? 'Live Database' : 'Env belum siap'} text="Profile, playlist, favorite, history, ads, dan broadcast sinkron dari database realtime. Tidak ada mode pura-pura kecuali kamu sengaja menyalakannya." />
             <SettingCard title="Private Guard" value={devToolsOpen ? 'Alert sent' : 'Active'} text="Shortcut nakal, klik kanan, dan percobaan bongkar halaman masuk log. Satpam digitalnya kecil, tapi judesnya proporsional." />
-            <SettingCard title="Playback" value="Ready" text="Play, pause, next, previous, queue, lyrics, favorite, dan history dibuat mobile-first." />
+            <SettingCard title="Playback" value="Ready" text="Play, pause, next, previous, queue, lyrics, favorite, history, dan lock-screen control dibuat mobile-first." />
+            <SettingCard title="Push Popup" value="User controlled" text="Izin notifikasi hanya muncul setelah user menekan tombol. Tidak ada popup liar yang merasa dirinya penting." />
           </div>
           <section className="neo-panel owner-note">
             <div className="section-head"><div><span>APP PRIVACY</span><h2>Rapi di depan, ketat di belakang.</h2></div></div>

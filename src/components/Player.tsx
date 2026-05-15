@@ -33,7 +33,11 @@ function ensureYoutube() {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (ytPromise) return ytPromise;
   ytPromise = new Promise(resolve => {
-    window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+    const previousReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      previousReady?.();
+      resolve(window.YT);
+    };
     if (!document.querySelector('script[data-komusic-youtube]')) {
       const tag = document.createElement('script');
       tag.src = 'https://www.youtube.com/iframe_api';
@@ -52,11 +56,17 @@ function fmt(seconds: number) {
   return `${m}:${s}`;
 }
 
+function isIosDevice() {
+  if (typeof navigator === 'undefined') return false;
+  return /iphone|ipad|ipod/i.test(navigator.userAgent);
+}
+
 export default function Player({ track, queue, liked, onPlayTrack, onNext, onPrev, onLike, onAdd, onProgress }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [error, setError] = useState('');
+  const [backgroundInfo, setBackgroundInfo] = useState('');
   const [duration, setDuration] = useState(0);
   const [current, setCurrent] = useState(0);
   const [adDelay, setAdDelay] = useState(0);
@@ -67,20 +77,47 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastTrack = useRef<string | null>(null);
   const autoNextLocked = useRef(false);
+  const wantsPlayback = useRef(false);
+  const lastGoodVideo = useRef<string>('');
+  const lastVisibilityResume = useRef(0);
 
   const progress = duration > 0 ? Math.min(100, (current / duration) * 100) : 0;
   const queueCount = useMemo(() => queue.filter(item => item.videoId).length, [queue]);
   const isAudioAd = Boolean(track?.isAd && (track.audioUrl || track.backsound_url));
 
+  const safePlayVideo = () => {
+    if (!track?.videoId || !player || !ready) return;
+    wantsPlayback.current = true;
+    try {
+      player.playVideo?.();
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+    } catch {}
+  };
+
+  const safePauseVideo = () => {
+    wantsPlayback.current = false;
+    try { player?.pauseVideo?.(); } catch {}
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+  };
+
   useEffect(() => {
     if (!audioRef.current && typeof Audio !== 'undefined') {
-      audioRef.current = new Audio();
-      audioRef.current.preload = 'auto';
-      audioRef.current.onplay = () => setPlaying(true);
-      audioRef.current.onpause = () => setPlaying(false);
-      audioRef.current.onended = () => { if (!autoNextLocked.current) { autoNextLocked.current = true; onNext(); } };
-      audioRef.current.onerror = () => {
-        setError('Backsound ads gagal dimuat. Satpam audio menendang file-nya.');
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.crossOrigin = 'anonymous';
+      audioRef.current = audio;
+      audio.onplay = () => {
+        wantsPlayback.current = true;
+        setPlaying(true);
+        if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+      };
+      audio.onpause = () => {
+        setPlaying(false);
+        if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+      };
+      audio.onended = () => { if (!autoNextLocked.current) { autoNextLocked.current = true; onNext(); } };
+      audio.onerror = () => {
+        setError('Backsound gagal dimuat. File audio-nya kabur sebelum diputar.');
         onNext();
       };
     }
@@ -93,36 +130,61 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
         if (!document.getElementById('komusic-youtube-player')) {
           const div = document.createElement('div');
           div.id = 'komusic-youtube-player';
+          div.setAttribute('aria-hidden', 'true');
           div.style.position = 'fixed';
-          div.style.left = '-9999px';
-          div.style.top = '-9999px';
-          div.style.width = '1px';
-          div.style.height = '1px';
+          div.style.left = '0';
+          div.style.bottom = '0';
+          div.style.width = '2px';
+          div.style.height = '2px';
+          div.style.opacity = '0.01';
+          div.style.pointerEvents = 'none';
+          div.style.zIndex = '-1';
           document.body.appendChild(div);
         }
         if (!player) {
           player = new YT.Player('komusic-youtube-player', {
-            width: '1',
-            height: '1',
-            playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, origin: window.location.origin },
+            width: '2',
+            height: '2',
+            playerVars: {
+              playsinline: 1,
+              controls: 0,
+              rel: 0,
+              modestbranding: 1,
+              origin: window.location.origin,
+              enablejsapi: 1,
+              iv_load_policy: 3,
+            },
             events: {
               onReady: () => {
                 ready = true;
                 if (pendingVideoId) {
-                  player.loadVideoById(pendingVideoId);
+                  const video = pendingVideoId;
                   pendingVideoId = null;
+                  lastGoodVideo.current = video;
+                  player.loadVideoById(video);
+                  try { player.playVideo(); } catch {}
                 }
               },
               onStateChange: (event: any) => {
                 const state = event.data;
                 setBuffering(state === YT.PlayerState.BUFFERING);
                 setPlaying(state === YT.PlayerState.PLAYING);
+                if ('mediaSession' in navigator) {
+                  navigator.mediaSession.playbackState = state === YT.PlayerState.PLAYING ? 'playing' : state === YT.PlayerState.PAUSED ? 'paused' : 'none';
+                }
+                if (state === YT.PlayerState.PLAYING) {
+                  wantsPlayback.current = true;
+                  setBackgroundInfo('');
+                }
+                if (state === YT.PlayerState.PAUSED && wantsPlayback.current && document.visibilityState === 'hidden') {
+                  setBackgroundInfo('iOS bisa menjeda player saat layar terkunci. KOMUSIC akan lanjut saat app dibuka lagi.');
+                }
                 if (state === YT.PlayerState.ENDED) onNext();
               },
               onError: () => {
                 setPlaying(false);
                 setBuffering(false);
-                setError('Lagu ini sedang tidak bisa diputar. Coba lagu lain. Musik juga punya mood swing.');
+                setError('Lagu ini sedang tidak bisa diputar. Coba lagu lain. Musik juga kadang pura-pura sibuk.');
               },
             },
           });
@@ -130,6 +192,9 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
         window.KOMUSIC_DIRECT_PLAY = (videoId: string) => {
           if (!videoId) return;
           setError('');
+          setBackgroundInfo('');
+          wantsPlayback.current = true;
+          lastGoodVideo.current = videoId;
           audioRef.current?.pause();
           if (player && ready) {
             player.loadVideoById(videoId);
@@ -139,7 +204,7 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
           }
         };
       } catch {
-        setError('Player gagal dimuat. Cek koneksi dan muat ulang halaman. Internetnya jangan ikut indie.');
+        setError('Player gagal dimuat. Cek koneksi dan muat ulang halaman. Internetnya jangan ikut mogok kerja.');
       }
     };
     init();
@@ -152,6 +217,37 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
   }, [onNext]);
 
   useEffect(() => {
+    const onVisibility = () => {
+      if (!track) return;
+      if (document.visibilityState === 'hidden') {
+        if (wantsPlayback.current) {
+          if (isAudioAd) audioRef.current?.play().catch(() => undefined);
+          else safePlayVideo();
+        }
+        return;
+      }
+      const now = Date.now();
+      if (wantsPlayback.current && now - lastVisibilityResume.current > 900) {
+        lastVisibilityResume.current = now;
+        if (isAudioAd) audioRef.current?.play().catch(() => undefined);
+        else if (lastGoodVideo.current) {
+          try {
+            if (player?.getPlayerState?.() !== 1) player.playVideo?.();
+          } catch {}
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pageshow', onVisibility);
+    window.addEventListener('focus', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', onVisibility);
+      window.removeEventListener('focus', onVisibility);
+    };
+  }, [track, isAudioAd]);
+
+  useEffect(() => {
     if (!track) return;
     const key = `${track.videoId || track.audioUrl || track.title}-${track.isAd ? 'ad' : 'track'}`;
     if (lastTrack.current === key) return;
@@ -160,6 +256,8 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
     setCurrent(0);
     setDuration(track.isAd ? Math.max(5, Number(track.adDuration || 15)) : 0);
     setError('');
+    setBackgroundInfo('');
+    wantsPlayback.current = true;
     if (adTimeoutRef.current) window.clearTimeout(adTimeoutRef.current);
     if (adDelayRef.current) window.clearTimeout(adDelayRef.current);
     if (adDelayTickRef.current) window.clearInterval(adDelayTickRef.current);
@@ -175,7 +273,7 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
         if (audio && src) {
           audio.src = src;
           audio.currentTime = 0;
-          audio.play().catch(() => setError('Tap play untuk mulai backsound ads. Browser kadang sok jadi satpam.'));
+          audio.play().catch(() => setError('Tap play untuk mulai backsound. Browser kadang sok jadi satpam.'));
         }
       } else if (track.videoId) {
         audioRef.current?.pause();
@@ -203,14 +301,37 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title,
         artist: track.artist,
-        artwork: [{ src: track.thumbnail, sizes: '512x512', type: 'image/jpeg' }],
+        album: track.isAd ? 'Sponsored break' : 'KOMUSIC',
+        artwork: [{ src: track.thumbnail || '/logo.svg', sizes: '512x512', type: 'image/jpeg' }],
       });
       navigator.mediaSession.setActionHandler('previoustrack', onPrev);
       navigator.mediaSession.setActionHandler('nexttrack', onNext);
-      navigator.mediaSession.setActionHandler('play', () => isAudioAd ? audioRef.current?.play() : player?.playVideo?.());
-      navigator.mediaSession.setActionHandler('pause', () => isAudioAd ? audioRef.current?.pause() : player?.pauseVideo?.());
+      navigator.mediaSession.setActionHandler('play', () => isAudioAd ? audioRef.current?.play() : safePlayVideo());
+      navigator.mediaSession.setActionHandler('pause', () => isAudioAd ? audioRef.current?.pause() : safePauseVideo());
+      navigator.mediaSession.setActionHandler('seekbackward', () => seekBy(-10));
+      navigator.mediaSession.setActionHandler('seekforward', () => seekBy(10));
+      try {
+        navigator.mediaSession.setActionHandler('seekto', (details: any) => {
+          if (typeof details.seekTime === 'number') seekToSecond(details.seekTime);
+        });
+      } catch {}
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [track, isAudioAd, onNext, onPrev]);
+
+  const seekToSecond = (next: number) => {
+    if (isAudioAd && audioRef.current) {
+      audioRef.current.currentTime = Math.max(0, Math.min(next, duration || next));
+      return;
+    }
+    if (!player || !duration) return;
+    player.seekTo(Math.max(0, Math.min(next, duration)), true);
+  };
+
+  const seekBy = (delta: number) => {
+    const next = Math.max(0, Math.min(duration || current + delta, current + delta));
+    seekToSecond(next);
+  };
 
   useEffect(() => {
     intervalRef.current = window.setInterval(() => {
@@ -223,6 +344,9 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
           setCurrent(now);
           setDuration(dur);
           onProgress(now, dur);
+          if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession) {
+            navigator.mediaSession.setPositionState({ duration: dur, playbackRate: 1, position: now });
+          }
           if (now >= dur - 0.2 && !autoNextLocked.current) { autoNextLocked.current = true; onNext(); }
           return;
         }
@@ -234,9 +358,12 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
         setCurrent(now);
         setDuration(dur);
         onProgress(now, dur);
+        if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession && dur > 0) {
+          navigator.mediaSession.setPositionState({ duration: dur, playbackRate: 1, position: Math.min(now, dur) });
+        }
         if (forcedAdDuration && now >= forcedAdDuration - 0.3 && !autoNextLocked.current) { autoNextLocked.current = true; onNext(); }
       } catch {}
-    }, 350);
+    }, 300);
     return () => {
       if (intervalRef.current) window.clearInterval(intervalRef.current);
     };
@@ -255,8 +382,13 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
     if (isAudioAd) {
       const audio = audioRef.current;
       if (!audio) return;
-      if (playing) audio.pause();
-      else audio.play().catch(() => setError('Tap sekali lagi. Browsernya minta diyakinkan.'));
+      if (playing) {
+        wantsPlayback.current = false;
+        audio.pause();
+      } else {
+        wantsPlayback.current = true;
+        audio.play().catch(() => setError('Tap sekali lagi. Browsernya minta diyakinkan.'));
+      }
       return;
     }
     if (!player || !ready) {
@@ -264,20 +396,19 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
       return;
     }
     try {
-      if (playing) player.pauseVideo();
-      else player.playVideo();
+      if (playing) safePauseVideo();
+      else safePlayVideo();
     } catch {}
   };
 
   const seek = (value: number) => {
     const next = (value / 100) * duration;
-    if (isAudioAd && audioRef.current) {
-      audioRef.current.currentTime = next;
-      return;
-    }
-    if (!player || !duration) return;
-    player.seekTo(next, true);
+    seekToSecond(next);
   };
+
+  const iosBackgroundCopy = isIosDevice() && !isAudioAd
+    ? 'iOS membatasi background untuk player video web. Kontrol lock-screen tetap disiapkan; jika iOS menjeda, buka lagi dan KOMUSIC lanjut otomatis.'
+    : 'Mode background siap lewat Media Session. Untuk audio URL langsung, playback biasanya tetap hidup saat layar terkunci.';
 
   return (
     <>
@@ -314,6 +445,7 @@ export default function Player({ track, queue, liked, onPlayTrack, onNext, onPre
           {!track.isAd && <button className={`icon-btn big-heart ${liked ? 'liked' : ''}`} onClick={() => onLike(track)}>{liked ? '♥' : '♡'}</button>}
         </div>
         {error && <p className="player-error">{error}</p>}
+        {(backgroundInfo || expanded) && <p className="background-note"><strong>Background mode</strong>{backgroundInfo || iosBackgroundCopy}</p>}
         <div className="range-row">
           <input type="range" min="0" max="100" value={progress || 0} onChange={event => seek(Number(event.target.value))} />
           <div><span>{fmt(current)}</span><span>{fmt(duration)}</span></div>

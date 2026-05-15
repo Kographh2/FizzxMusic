@@ -5,6 +5,7 @@ from collections import defaultdict, deque
 from typing import Callable
 
 from fastapi import HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .adblock import detect_url
@@ -46,7 +47,7 @@ def require_client_token(request: Request) -> None:
     settings = get_settings()
     if not settings.require_client_token:
         return
-    provided = request.headers.get("X-KOMUSIC-TOKEN", "")
+    provided = request.headers.get("X-KOMUSIC-TOKEN", "") or request.headers.get("X-KOMUSIC-CLIENT-TOKEN", "")
     if not hmac.compare_digest(provided, settings.client_token):
         raise HTTPException(status_code=401, detail="Invalid KOMUSIC client token")
 
@@ -56,6 +57,14 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         ip = client_ip(request)
         if is_banned(ip):
             raise HTTPException(status_code=403, detail='KOMUSIC guard blocked this IP')
+        settings = get_settings()
+        path = request.url.path
+        token_exempt = path in {"/api/health", "/api/telegram/webhook"} or path.startswith("/api/admin")
+        if settings.require_client_token and path.startswith("/api/") and not token_exempt:
+            provided = request.headers.get("X-KOMUSIC-TOKEN", "") or request.headers.get("X-KOMUSIC-CLIENT-TOKEN", "")
+            if not hmac.compare_digest(provided, settings.client_token):
+                return JSONResponse({"status": "error", "message": "Invalid KOMUSIC client token"}, status_code=401)
+
         # Block obvious ad/tracker URL passed into backend query params.
         for _, value in request.query_params.multi_items():
             if isinstance(value, str) and ("http://" in value or "https://" in value):

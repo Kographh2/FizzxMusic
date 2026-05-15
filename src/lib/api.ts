@@ -42,8 +42,13 @@ export function normalizeTrack(track: Partial<Track>, index = 0): Track {
   };
 }
 
+function komusicHeaders(): Record<string, string> {
+  const token = process.env.NEXT_PUBLIC_KOMUSIC_CLIENT_TOKEN || '';
+  return token ? { 'X-KOMUSIC-CLIENT-TOKEN': token, 'X-KOMUSIC-TOKEN': token } : {};
+}
+
 async function requestJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, { cache: 'no-store' });
+  const response = await fetch(url, { cache: 'no-store', headers: komusicHeaders() });
   if (!response.ok) throw new Error(await response.text());
   return response.json() as Promise<T>;
 }

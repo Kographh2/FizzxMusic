@@ -10,6 +10,11 @@ export type SecurityEventKind =
   | 'profile_update';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '';
+const CLIENT_TOKEN = process.env.NEXT_PUBLIC_KOMUSIC_CLIENT_TOKEN || '';
+
+function securityHeaders(): Record<string, string> {
+  return CLIENT_TOKEN ? { 'Content-Type': 'application/json', 'X-KOMUSIC-CLIENT-TOKEN': CLIENT_TOKEN, 'X-KOMUSIC-TOKEN': CLIENT_TOKEN } : { 'Content-Type': 'application/json' };
+}
 
 function baseDetail(detail: Record<string, unknown> = {}) {
   return {
@@ -28,7 +33,7 @@ export async function reportSecurityEvent(kind: SecurityEventKind, detail: Recor
   try {
     await fetch(`${API_BASE}/api/security/report`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: securityHeaders(),
       body: JSON.stringify(payload),
       keepalive: true,
     });
@@ -43,7 +48,7 @@ export async function reportSourceTrap(detail: Record<string, unknown> = {}) {
   try {
     await fetch(`${API_BASE}/api/security/source-trap`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: securityHeaders(),
       body: JSON.stringify(payload),
       keepalive: true,
     });
