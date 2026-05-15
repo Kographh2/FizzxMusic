@@ -72,6 +72,7 @@ export default function Home() {
   const [broadcasts, setBroadcasts] = useState<BroadcastItem[]>([]);
   const [pendingAfterAd, setPendingAfterAd] = useState<Track | null>(null);
   const [toast, setToast] = useState('');
+  const [apiLive, setApiLive] = useState<'checking' | 'live' | 'offline'>('checking');
 
   const isLiked = useMemo(() => currentTrack ? likes.some(track => track.videoId === currentTrack.videoId) : false, [currentTrack, likes]);
   const heroTrack = feed?.recent?.[0] || feed?.charts?.[0] || null;
@@ -102,6 +103,8 @@ export default function Home() {
       setAds(localAds);
       setBroadcasts(localBroadcasts);
       setFeed(home);
+      const hasRemoteTracks = Object.values(home).some((value: any) => Array.isArray(value) && value.length > 0);
+      setApiLive(hasRemoteTracks ? 'live' : 'offline');
       const first = home.recent?.[0] || home.charts?.[0] || null;
       if (first) setQueue([...(home.recent || []), ...(home.charts || []), ...(home.anyar || [])]);
       setTimeout(() => setLoaded(true), 500);
@@ -287,7 +290,7 @@ export default function Home() {
           <h1>Putar. Simpan. Nikmati tanpa drama.</h1>
           <p>Koleksi musik pribadi yang rapi, playlist hidup realtime, lirik bergerak presisi, dan tampilan yang berani tanpa perlu berisik.</p>
           <div className="hero-actions">
-            <button className="neo-button primary" onClick={() => heroTrack && playTrack(heroTrack, feed?.recent)}>▶ Putar cepat</button>
+            <button className="neo-button primary" disabled={!heroTrack} onClick={() => heroTrack && playTrack(heroTrack, feed?.recent)}>▶ Putar cepat</button>
             <button className="neo-button" onClick={() => setAuthOpen(true)}>{session ? 'Akun siap' : 'Login / Register'}</button>
           </div>
         </div>
@@ -298,6 +301,14 @@ export default function Home() {
       </section>
 
       <PushPrompt />
+
+      {apiLive === 'offline' && (
+        <section className="api-banner">
+          <strong>API belum nyambung.</strong>
+          <p>Jalankan backend Python atau cek environment Vercel. KOMUSIC tidak lagi menampilkan lagu demo supaya kamu langsung tahu kalau mesin belakangnya tidur.</p>
+          <button onClick={() => { setView('search'); setQuery('lagu indonesia populer'); }}>Tes search</button>
+        </section>
+      )}
 
       <nav className="tab-switcher" aria-label="Main menu">
         {(['home', 'search', 'library', 'profile', 'settings'] as View[]).map(item => (
@@ -312,6 +323,7 @@ export default function Home() {
             <div><strong>{likes.length}</strong><span>Likes</span></div>
             <div><strong>{history.length}</strong><span>History</span></div>
           </div>
+          {apiLive === 'offline' && <EmptyState title="Belum ada lagu live" text="Cek /api/health dulu. Kalau sehat, search akan langsung menarik lagu real dari backend Python." />}
           {feedSections.map(section => (
             <section className="neo-section" key={section.key}>
               <div className="section-head"><div><span>{section.subtitle}</span><h2>{section.title}</h2></div><button onClick={() => { setView('search'); setQuery(section.title); }}>Explore</button></div>

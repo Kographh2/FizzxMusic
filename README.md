@@ -1,6 +1,35 @@
-# KOMUSIC Realtime Background + Push Update
+# KOMUSIC Vercel + API Repair Update
 
 Project Next.js mobile-first + Python `/api` + Supabase realtime + Telegram guard.
+
+
+## Fix 2.1 - Kenapa sebelumnya masih fallback / API terasa mati
+
+- `package-lock.json` lama dihapus dari ZIP karena lock sebelumnya bisa membawa registry lokal dan membuat Vercel gagal di `npm install`.
+- `package.json` sekarang pin versi Next/React dan memakai `engines.node=20.x`.
+- `vercel.json` memakai install command yang lebih aman: `npm install --no-audit --no-fund --legacy-peer-deps`.
+- Frontend API sekarang membaca `NEXT_PUBLIC_API_BASE`. Local bisa langsung ke `http://127.0.0.1:8000`, production bisa pakai domain Vercel, atau kosong jika ingin relative `/api`.
+- Jika API mati, UI tidak lagi diam-diam menampilkan lagu demo. Akan muncul banner merah supaya bug tidak cosplay jadi fitur.
+- Layout desktop diperbaiki. Mobile-first tetap jalan, tapi di layar besar tidak lagi terlihat seperti HP nyasar di lapangan parkir.
+
+### Nilai env yang disarankan
+
+Local:
+
+```env
+NEXT_PUBLIC_API_BASE=http://127.0.0.1:8000
+KOMUSIC_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+```
+
+Vercel:
+
+```env
+NEXT_PUBLIC_API_BASE=https://domain-kamu.vercel.app
+KOMUSIC_ALLOWED_ORIGINS=https://domain-kamu.vercel.app
+KOMUSIC_DATA_DIR=/tmp/komusic-data
+```
+
+Setelah deploy, cek: `/api/health`. Kalau belum `status: success`, frontend memang belum punya mesin untuk menarik lagu.
 
 ## Update terbaru
 

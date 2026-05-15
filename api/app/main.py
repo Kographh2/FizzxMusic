@@ -305,7 +305,19 @@ def _admin_ok(secret: str | None) -> bool:
 
 @app.get('/api/health')
 def health():
-    return {'status': 'success', 'data': {'service': 'komusic-api', 'ok': True, 'guard': True}}
+    return {
+        'status': 'success',
+        'data': {
+            'service': 'komusic-api',
+            'ok': True,
+            'guard': True,
+            'env': 'vercel' if bool(__import__('os').getenv('VERCEL')) else 'local',
+            'clientTokenRequired': settings.require_client_token,
+            'telegramReady': settings.telegram_ready,
+            'supabaseAdminReady': settings.supabase_admin_ready,
+            'origins': settings.origins,
+        }
+    }
 
 
 @app.get('/api/search')

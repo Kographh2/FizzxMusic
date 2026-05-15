@@ -1,6 +1,14 @@
 import { HomeFeed, LyricsData, Track } from './types';
 
 const FALLBACK_COVER = '/covers/original-2.jpg';
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || '').replace(/\/$/, '');
+const LOCAL_DEMO_MODE = process.env.NEXT_PUBLIC_LOCAL_DEMO_MODE === 'true';
+
+function apiUrl(path: string) {
+  if (!API_BASE) return path;
+  if (API_BASE.endsWith('/api') && path.startsWith('/api/')) return `${API_BASE}${path.slice(4)}`;
+  return `${API_BASE}${path}`;
+}
 export const fallbackTrack: Track = {
   videoId: 'jfKfPfyJRdk',
   title: 'KOMUSIC standby',
@@ -48,7 +56,7 @@ function komusicHeaders(): Record<string, string> {
 }
 
 async function requestJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, { cache: 'no-store', headers: komusicHeaders() });
+  const response = await fetch(apiUrl(url), { cache: 'no-store', headers: komusicHeaders() });
   if (!response.ok) throw new Error(await response.text());
   return response.json() as Promise<T>;
 }
@@ -81,7 +89,8 @@ export async function getHomeFeed(): Promise<HomeFeed> {
       albumSingle: (data.albumSingle || []).map(normalizeTrack),
     };
   } catch {
-    return fallbackFeed();
+    // Production tidak lagi pura-pura live dengan demo. Kalau API mati, UI akan menampilkan status offline.
+    return LOCAL_DEMO_MODE ? fallbackFeed() : emptyFeed;
   }
 }
 
@@ -91,7 +100,7 @@ export async function searchTracks(query: string): Promise<Track[]> {
     const json = await requestJson<{ status: string; data: Track[] }>(`/api/search?query=${encodeURIComponent(query)}&limit=18`);
     return (json.data || []).map(normalizeTrack);
   } catch {
-    return [fallbackTrack].map(normalizeTrack);
+    return LOCAL_DEMO_MODE ? [fallbackTrack].map(normalizeTrack) : [];
   }
 }
 

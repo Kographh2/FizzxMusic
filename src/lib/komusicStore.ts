@@ -3,7 +3,12 @@ import { AdItem, BroadcastItem, HistoryItem, Playlist, Track, UserProfile, UserS
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 const LOCAL_MODE = process.env.NEXT_PUBLIC_LOCAL_DEMO_MODE === 'true';
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '';
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || '').replace(/\/$/, '');
+function apiUrl(path: string) {
+  if (!API_BASE) return path;
+  if (API_BASE.endsWith('/api') && path.startsWith('/api/')) return `${API_BASE}${path.slice(4)}`;
+  return `${API_BASE}${path}`;
+}
 const KOMUSIC_CLIENT_TOKEN = process.env.NEXT_PUBLIC_KOMUSIC_CLIENT_TOKEN || '';
 function komusicApiHeaders(): Record<string, string> {
   return KOMUSIC_CLIENT_TOKEN ? { 'X-KOMUSIC-CLIENT-TOKEN': KOMUSIC_CLIENT_TOKEN, 'X-KOMUSIC-TOKEN': KOMUSIC_CLIENT_TOKEN } : {};
@@ -385,7 +390,7 @@ export async function getAds(): Promise<AdItem[]> {
     }
   }
   try {
-    const res = await fetch(`${API_BASE}/api/ads/active`, { cache: 'no-store', headers: komusicApiHeaders() });
+    const res = await fetch(apiUrl('/api/ads/active'), { cache: 'no-store', headers: komusicApiHeaders() });
     const json = await res.json();
     if (Array.isArray(json?.data)) return json.data.map(normalizeAd);
   } catch {}
@@ -444,7 +449,7 @@ export async function getBroadcasts(): Promise<BroadcastItem[]> {
   }
   if (!remote.length) {
     try {
-      const res = await fetch(`${API_BASE}/api/broadcasts/active`, { cache: 'no-store', headers: komusicApiHeaders() });
+      const res = await fetch(apiUrl('/api/broadcasts/active'), { cache: 'no-store', headers: komusicApiHeaders() });
       const json = await res.json();
       if (Array.isArray(json?.data)) remote = json.data as BroadcastItem[];
     } catch {}
