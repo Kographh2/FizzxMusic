@@ -1,0 +1,9 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="512" height="512" rx="120" fill="#05070D"/>
+  <circle cx="256" cy="256" r="162" fill="url(#g)" opacity="0.22"/>
+  <path d="M164 321V177c0-18 20-29 35-18l102 73c14 10 14 31 0 41L199 346c-15 11-35 0-35-25Z" fill="#F8FAFC"/>
+  <path d="M325 167h42v178h-42z" fill="#2F80FF"/>
+  <path d="M371 167h24v178h-24z" fill="#93C5FD"/>
+  <text x="256" y="435" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="52" font-weight="800" fill="#F8FAFC">KOMUSIC</text>
+  <defs><radialGradient id="g" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(256 256) rotate(90) scale(185)"><stop stop-color="#2F80FF"/><stop offset="1" stop-color="#05070D"/></radialGradient></defs>
+</svg>

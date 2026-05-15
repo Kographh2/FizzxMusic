@@ -1,0 +1,12 @@
+{
+  "name": "KOMUSIC Private Neo",
+  "short_name": "KOMUSIC",
+  "description": "Mobile-first neobrutalism music player",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#7fb3ff",
+  "theme_color": "#2268ff",
+  "icons": [
+    { "src": "/logo.svg", "sizes": "192x192", "type": "image/svg+xml" }
+  ]
+}

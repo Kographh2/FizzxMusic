@@ -1,0 +1,25 @@
+{
+  "name": "komusic-neobrutalism-supabase",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "api": "python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --app-dir api",
+    "api:vercel-local": "python -m uvicorn api.index:app --reload --host 127.0.0.1 --port 8000",
+    "bot": "python api/bot_poll.py"
+  },
+  "dependencies": {
+    "next": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.2",
+    "typescript": "^5.7.2"
+  }
+}
